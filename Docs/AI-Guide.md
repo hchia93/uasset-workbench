@@ -288,6 +288,8 @@ Audit。
 | `AuditLevelReference` 报出一大堆破损 | 先确认项目的插件全部启用。未挂载 content root 下的依赖会被判成 missing，那是假破损 |
 | `SanitizeLevelReference` 在旧资产删掉之后才跑 | 来不及了，换指针需要新旧两边都还在磁盘上。必须在删除旧资产之前跑 |
 | `FixupRedirector` 或 `RenameAsset` 删了 redirector，工作副本里却还列着 | 只从磁盘删除。提交前在版本控制里补记删除，清单就是日志里的 `deleted` 行 |
+| `RenameAsset` 同一批里改 SkeletalMesh 与它自己的 PhysicsAsset、Skeleton，存盘报 `failed to save`，旧包仍持有网格对象存不成 redirector，工作副本停在改名中途 | SK、PhysicsAsset、Skeleton 每个单独一批改，先 SK。整目录搬家时把这三类从目录 pair 里拿出来逐个跑 |
+| `RenameAsset` 退 0，旧路径却留下一份完整资产而不是 redirector | 新位置那份已被引用方使用。确认没有包引用旧路径后，直接删掉旧文件 |
 | `RenameAsset` 带 `-keepredirectors` 结尾报 `run FixupRedirector before deleting it` | 没 load 到的引用方（没打开的 map 等）还写着旧路径，经 redirector 找到资产，退 0。删 redirector 之前先对它跑 `FixupRedirector` |
 | `ResaveRedirectedAsset` 报 `no package under <dir> names it` 就撤 redirect | 它只扫资产包。撤之前再查代码、ini 与存档有没有用到旧名 |
 | 分不清 log 属于哪一组 | `LogUAssetWorkbenchExporter` / `LogUAssetWorkbenchImporter` / `LogUAssetWorkbenchMigrator` / `LogUAssetWorkbenchAuditor` 各对应一组，调度与公共部分在 `LogUAssetWorkbenchCore` |
