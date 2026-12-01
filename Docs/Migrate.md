@@ -71,6 +71,8 @@ bash Plugins/UAssetWorkbench/scripts/run_commandlet.sh     "<UE_PATH>" "<PROJECT
 
 源是目录（没有同名包）时展开成目录下逐个资产的 pair，相对路径原样接到目标目录下。目录里已有的 redirector 跳过并报 warning，先对这个目录跑 `FixupRedirector`。
 
+SkeletalMesh 与它自己的 PhysicsAsset、Skeleton 不放同一批：同批改名时旧 SK 包仍持有网格对象，存不成 redirector，存盘报 `failed to save`。每个单独一批跑，先 SK。整目录搬家时把这三类从目录里拿出来逐个跑。
+
 ```bash
 bash Plugins/UAssetWorkbench/scripts/run_commandlet.sh \
     "<UE_PATH>" "<PROJECT_DIR>/MyProject.uproject" \
