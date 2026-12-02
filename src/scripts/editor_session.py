@@ -1,7 +1,7 @@
 # Launches and closes editors through a machine-wide registry so several agents can share one machine.
 # Every editor gets an index. Whoever launched an editor is the only one allowed to close it.
 # Usage:
-#   python editor_session.py launch --owner <name> [--uproject <path>] [--visible] [-- <extra editor args>]
+#   python editor_session.py launch --owner <name> [--uproject <path>] [--visible] [--nosound] [-- <extra editor args>]
 #   python editor_session.py close --owner <name> <index>
 #   python editor_session.py release --owner <name> [--uproject <path>]
 #   python editor_session.py list
@@ -22,6 +22,9 @@ LOCK_TIMEOUT_SEC = 10.0
 # No window is created at all, so the editor never takes focus from whatever the user is in. -unattended keeps a
 # modal dialog from hanging unseen.
 OFFSCREEN_ARGS = ["-RenderOffScreen", "-unattended", "-nosplash"]
+
+# Sound stays on unless the caller asks. An offscreen editor still plays sound through the speakers.
+NOSOUND_ARGS = ["-nosound"]
 
 EXIT_OK = 0
 EXIT_NONE = 1
@@ -86,12 +89,12 @@ def engine_editor_exe(uproject):
 
 
 def describe(session):
-    return "EDITOR #{} pid={} owner={} project={}".format(session["index"], session["pid"], session["owner"], session["uproject"])
+    return "EDITOR #{} pid={} owner={} project={} sound={}".format(session["index"], session["pid"], session["owner"], session["uproject"], session.get("sound", "on"))
 
 
-def cmd_launch(owner, uproject, visible, extra_args):
+def cmd_launch(owner, uproject, visible, nosound, extra_args):
     uproject = Path(uproject).resolve()
-    window_args = [] if visible else OFFSCREEN_ARGS
+    window_args = ([] if visible else OFFSCREEN_ARGS) + (NOSOUND_ARGS if nosound else [])
     project_dir = uproject.parent
     with RegistryLock():
         sessions = load_live_sessions()
@@ -106,7 +109,7 @@ def cmd_launch(owner, uproject, visible, extra_args):
 
         flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
         proc = subprocess.Popen([str(engine_editor_exe(uproject)), str(uproject)] + window_args + extra_args, creationflags=flags, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        session = {"index": index, "pid": proc.pid, "owner": owner, "uproject": str(uproject), "started": time.strftime("%Y-%m-%d %H:%M:%S")}
+        session = {"index": index, "pid": proc.pid, "owner": owner, "uproject": str(uproject), "sound": "off" if nosound else "on", "started": time.strftime("%Y-%m-%d %H:%M:%S")}
         sessions.append(session)
         save_sessions(sessions)
 
@@ -221,6 +224,9 @@ def main(argv):
     visible = "--visible" in rest
     if visible:
         rest.remove("--visible")
+    nosound = "--nosound" in rest
+    if nosound:
+        rest.remove("--nosound")
 
     if command == "list":
         return cmd_list()
@@ -230,7 +236,7 @@ def main(argv):
         print("usage: --owner <name> is required, it is who may close the editor later")
         return EXIT_USAGE
     if command == "launch":
-        return cmd_launch(owner, uproject, visible, extra_args)
+        return cmd_launch(owner, uproject, visible, nosound, extra_args)
     if command == "close" and len(rest) == 1 and rest[0].isdigit():
         return cmd_close(owner, int(rest[0]))
     if command == "release":
