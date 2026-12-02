@@ -184,10 +184,10 @@ Audit。`AuditLevelReference` 与 `AuditLevelTopology` 不吃 `AssetList`，位�
 
 | 命令 | 作用 |
 | --- | --- |
-| `launch --owner <name> [--uproject <path>] [--visible] [-- <editor args>]` | 起编辑器，分配最小空闲编号，打印 `EDITOR #N pid=... owner=... project=...`。默认带 `-RenderOffScreen -unattended -nosplash`，不建窗口、不抢焦点，`--visible` 才开窗口。同项目没有别的活编辑器时才清 task queue 的 `.alive` heartbeat |
+| `launch --owner <name> [--uproject <path>] [--visible] [--nosound] [-- <editor args>]` | 起编辑器，分配最小空闲编号，打印 `EDITOR #N pid=... owner=... project=... sound=on\|off`。默认带 `-RenderOffScreen -unattended -nosplash`，不建窗口、不抢焦点，`--visible` 才开窗口。离屏编辑器照样从音箱出声，`--nosound` 显式加 `-nosound`，不默认静音，要验证音频时不加。同项目没有别的活编辑器时才清 task queue 的 `.alive` heartbeat |
 | `close --owner <name> <N>` | 用 `taskkill /F /T /PID` 关掉 #N，删掉它留下的 `.alive`。#N 属于别的 owner 时拒绝，退出码 3 |
 | `release --owner <name> [--uproject <path>]` | 关掉本 owner 在该项目上的全部编辑器，删掉它们留下的 `.alive`。别的 owner 的编辑器还占着项目时退出码 3，此时 build 会撞上被锁的二进制 |
-| `list` | 列出活编辑器的编号、pid、owner、项目 |
+| `list` | 列出活编辑器的编号、pid、owner、项目、声音开关 |
 | `running [--uproject <path>]` | 本项目有登记的活编辑器时列出并退 0，没有退 1。`run_commandlet.sh` 靠它认出正在启动的编辑器 |
 
 `--owner` 必填，用 agent 或 session 的稳定名字。谁起的编辑器谁关，记住自己的编号。
