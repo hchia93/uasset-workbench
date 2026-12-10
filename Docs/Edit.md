@@ -1292,6 +1292,8 @@ pin 找不到退 1，报错里列出该节点实际的 pin。
 
 对象，`Op` 只有 `Arrange`。按到汇点（材质输出节点或函数输出）的最长路径分列，往左排。每个节点对准它所喂节点的 pin 平均高度，再整列居中。reroute 声明排在它的 usage 左边。函数输出按 `SortPriority` 叠放在锚点。排版前框住节点的注释框，排版后按这些节点重新包裹。
 
+自动排版：`Nodes` 里有不带 `PositionX` / `PositionY` 的 `Add`，且 spec 没写 `Layout` 时，按默认参数跑一次 `Arrange`。要保留手排的图，给每个 `Add` 写坐标。
+
 | 字段 | 默认 |
 | --- | --- |
 | `PosX` / `PosY` | 材质输出节点现有坐标，函数取第一个输出的坐标 |
@@ -1326,7 +1328,7 @@ pin 找不到退 1，报错里列出该节点实际的 pin。
 
 Material。
 
-1. 编辑器路径下先关掉该资产已打开的编辑器。材质编辑器改的是副本，Apply 会覆盖本轮写入
+1. 编辑器路径下先关掉该资产已打开的编辑器。材质编辑器改的是副本，Apply 会覆盖本轮写入。编辑器里有未 Apply 的改动时关不掉，target 退 1 且不写入，先在编辑器里 Apply 或放弃改动
 2. `PreEditChange(nullptr)`
 3. `bAutomaticallySetUsageInEditor`
 4. usage flag
