@@ -4,6 +4,11 @@
 
 ## 2.x · UAssetWorkbench
 
+### 2.7.17
+
+- `EditMaterialAsset` 的 `Nodes` 里有不带 `PositionX` / `PositionY` 的 `Add`，且 spec 没写 `Layout` 时，自动按默认参数跑一次 `Arrange`。之前新节点全落在原点，叠在输出节点上
+- `EditMaterialAsset` 关不掉资产已打开的编辑器时（编辑器里有未 Apply 的改动）以 exit 1 结束且不写入。之前照常写入，用户在旧副本上保存会盖掉这次写入
+
 ### 2.7.16
 
 - `EditBlueprint` 的 `Layout` `Arrange` 在 K2 图上排得更紧：节点宽度按标题与 pin 标签估，列间距默认 48，同一个消费者的 feeder 共用一列，竖向重叠才往左错开
