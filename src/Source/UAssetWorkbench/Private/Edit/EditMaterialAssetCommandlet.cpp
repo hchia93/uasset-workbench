@@ -282,19 +282,30 @@ namespace
 
     // The material and function editors edit a copy and write it back on Apply, so an editor left open
     // would later overwrite what this run saved.
-    void CloseAssetEditors(UObject* Asset)
+    // An editor with unapplied changes asks before it closes. The prompt resolves to Cancel in unattended mode and the editor stays open.
+    // A write under that editor is lost when the user saves the stale copy, so the target fails instead.
+    bool CloseAssetEditors(UObject* Asset)
     {
         if (!GEditor || IsRunningCommandlet())
         {
-            return;
+            return true;
         }
 
         UAssetEditorSubsystem* Subsystem = GEditor->GetEditorSubsystem<UAssetEditorSubsystem>();
-        if (Subsystem && Subsystem->FindEditorForAsset(Asset, false))
+        if (!Subsystem || !Subsystem->FindEditorForAsset(Asset, false))
         {
-            Subsystem->CloseAllEditorsForAsset(Asset);
-            UE_LOG(LogUAssetWorkbenchEditor, Display, TEXT("Closed the open editor of %s"), *Asset->GetPathName());
+            return true;
         }
+
+        Subsystem->CloseAllEditorsForAsset(Asset);
+        if (Subsystem->FindEditorForAsset(Asset, false))
+        {
+            UE_LOG(LogUAssetWorkbenchEditor, Error, TEXT("The open editor of %s holds unapplied changes and did not close. Apply or discard them, then run again"), *Asset->GetPathName());
+            return false;
+        }
+
+        UE_LOG(LogUAssetWorkbenchEditor, Display, TEXT("Closed the open editor of %s"), *Asset->GetPathName());
+        return true;
     }
 
     TArray<TUniquePtr<IMaterialGraphWriter>> MakeGraphWriters()
@@ -307,6 +318,35 @@ namespace
         return Writers;
     }
 
+    // An Add with no position lands on the graph origin, on top of the output node and of every other such Add.
+    bool NeedsDefaultLayout(const TSharedPtr<FJsonObject>& Entry)
+    {
+        const TArray<TSharedPtr<FJsonValue>>* Nodes = nullptr;
+        if (Entry->HasField(TEXT("Layout")) || !Entry->TryGetArrayField(TEXT("Nodes"), Nodes))
+        {
+            return false;
+        }
+
+        for (const TSharedPtr<FJsonValue>& Value : *Nodes)
+        {
+            const TSharedPtr<FJsonObject>* Desc = nullptr;
+            if (!Value.IsValid() || !Value->TryGetObject(Desc))
+            {
+                continue;
+            }
+
+            FString Op;
+            (*Desc)->TryGetStringField(TEXT("Op"), Op);
+            const bool bHasPosition = (*Desc)->HasField(TEXT("PositionX")) || (*Desc)->HasField(TEXT("PositionY"));
+            if (Op == TEXT("Add") && !bHasPosition)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     bool RunGraphWriters(UMaterial* Material, UMaterialFunction* Function, const FString& AssetPath, const TSharedPtr<FJsonObject>& Entry, int32& OutOps)
     {
         FMaterialGraphEditContext Context;
@@ -315,9 +355,17 @@ namespace
         Context.AssetPath = AssetPath;
         MaterialGraphEdit::RegisterExistingNodes(Context);
 
+        const bool bNeedsDefaultLayout = NeedsDefaultLayout(Entry);
         for (const TUniquePtr<IMaterialGraphWriter>& Writer : MakeGraphWriters())
         {
-            const TSharedPtr<FJsonValue> Section = Entry->TryGetField(Writer->GetSpecKey());
+            TSharedPtr<FJsonValue> Section = Entry->TryGetField(Writer->GetSpecKey());
+            const bool bIsLayoutWriter = FCString::Strcmp(Writer->GetSpecKey(), TEXT("Layout")) == 0;
+            if (!Section.IsValid() && bNeedsDefaultLayout && bIsLayoutWriter)
+            {
+                Section = MakeShared<FJsonValueObject>(MakeShared<FJsonObject>());
+                UE_LOG(LogUAssetWorkbenchEditor, Display, TEXT("%s adds nodes with no position and no Layout. Running a default Arrange"), *AssetPath);
+            }
+
             if (Section.IsValid() && !Writer->Apply(Context, Section))
             {
                 return false;
@@ -644,7 +692,10 @@ bool UEditMaterialAssetCommandlet::ApplyTarget(const TSharedPtr<FJsonObject>& En
 
     if (UMaterial* Material = Cast<UMaterial>(Asset))
     {
-        CloseAssetEditors(Material);
+        if (!CloseAssetEditors(Material))
+        {
+            return false;
+        }
         Material->PreEditChange(nullptr);
 
         if (Properties.IsValid() && !ApplyMaterial(Material, Properties, OutOps))
@@ -673,7 +724,10 @@ bool UEditMaterialAssetCommandlet::ApplyTarget(const TSharedPtr<FJsonObject>& En
 
     if (UMaterialFunction* Function = Cast<UMaterialFunction>(Asset))
     {
-        CloseAssetEditors(Function);
+        if (!CloseAssetEditors(Function))
+        {
+            return false;
+        }
         Function->PreEditChange(nullptr);
 
         if (Properties.IsValid() && !ApplyMaterialFunction(Function, Properties, OutOps))
