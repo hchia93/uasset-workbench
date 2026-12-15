@@ -7,11 +7,13 @@
 #include "Dom/JsonValue.h"
 #include "EdGraph/EdGraphPin.h"
 
+#include "NiagaraCommon.h"
 #include "NiagaraDataInterface.h"
 #include "NiagaraDataInterfaceCurveBase.h"
 #include "NiagaraNode.h"
 #include "NiagaraNodeFunctionCall.h"
 #include "NiagaraScript.h"
+#include "NiagaraSystem.h"
 #include "ViewModels/Stack/NiagaraParameterHandle.h"
 #include "ViewModels/Stack/NiagaraStackGraphUtilities.h"
 
@@ -276,6 +278,40 @@ namespace
             return false;
         }
 
+        // A binding written as "User.X" takes the user parameter's type from the system. ImportText cannot name the type.
+        static bool ApplyUserParameterBindings(FNiagaraSystemEditContext& Context, UNiagaraDataInterface* DataInterface, const TSharedPtr<FJsonObject>& Properties)
+        {
+            TArray<FString> Resolved;
+            for (const TPair<FString, TSharedPtr<FJsonValue>>& Pair : Properties->Values)
+            {
+                const FStructProperty* Property = CastField<FStructProperty>(DataInterface->GetClass()->FindPropertyByName(FName(*Pair.Key)));
+                FString Name;
+                const bool bIsBinding = Property && Property->Struct == FNiagaraUserParameterBinding::StaticStruct();
+                if (!bIsBinding || !Pair.Value->TryGetString(Name) || !Name.StartsWith(TEXT("User.")))
+                {
+                    continue;
+                }
+
+                const FNiagaraVariableWithOffset* Found = Context.System->GetExposedParameters().ReadParameterVariables().FindByPredicate([&Name](const FNiagaraVariableWithOffset& Var) { return Var.GetName().ToString() == Name; });
+                if (!Found)
+                {
+                    UE_LOG(LogUAssetWorkbenchEditor, Error, TEXT("%s binds %s, which is not a user parameter of the system. Add it through System AddUserParameters first"), *Pair.Key, *Name);
+                    return false;
+                }
+
+                FNiagaraUserParameterBinding* Binding = Property->ContainerPtrToValuePtr<FNiagaraUserParameterBinding>(DataInterface);
+                Binding->Parameter = FNiagaraVariable(*Found);
+                Resolved.Add(Pair.Key);
+                UE_LOG(LogUAssetWorkbenchEditor, Display, TEXT("Bound %s.%s to %s"), *DataInterface->GetClass()->GetName(), *Pair.Key, *Name);
+            }
+
+            for (const FString& Key : Resolved)
+            {
+                Properties->RemoveField(Key);
+            }
+            return true;
+        }
+
         static bool ApplyDataInterface(FNiagaraSystemEditContext& Context, const FInputTarget& Target, const TSharedPtr<FJsonObject>& Spec, bool& bOutWrote)
         {
             bOutWrote = true;
@@ -317,8 +353,13 @@ namespace
                     return true;
                 }
 
-                int32 Failures = 0;
                 DataInterface->Modify();
+                if (!ApplyUserParameterBindings(Context, DataInterface, Changed))
+                {
+                    return false;
+                }
+
+                int32 Failures = 0;
                 UAssetWorkbench::ApplyProperties(DataInterface, Changed, Failures);
                 if (Failures > 0)
                 {

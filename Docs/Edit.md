@@ -1653,7 +1653,10 @@ bash Plugins/UAssetWorkbench/scripts/run_commandlet.sh \
 | 字段 | 说明 |
 | --- | --- |
 | `Properties` | `UNiagaraSystem` 字段，路径语法同 `ApplyProperties` |
+| `AddUserParameters` | 数组，每项 `{ Name, Type, Class? }`。`Name` 以 `User.` 开头。`Type` 写 `Object` 或导出打印的类型名，如 `NiagaraFloat`。`Object` 带 `Class` 限定类。同名同类型算已持有，同名异类型退 1 |
 | `UserParameters` | `"User.X": "<值文本或资产路径>"`。data interface 类 user 参数拒写 |
+
+`AddUserParameters` 先于 `UserParameters`，同一个 `System` 里能先建再赋值。`System` 先于 `Inputs`，同一次运行里新建的 user 参数能直接被 DI 绑定。
 
 ### Emitters
 
@@ -1703,7 +1706,7 @@ bash Plugins/UAssetWorkbench/scripts/run_commandlet.sh \
 | `Value` | 文本。导出的 `Value` 原样喂回。标量、bool、枚举写 pin 文本，如 `"0.5"` / `"true"`。struct 写 struct 文本，如 `"(X=1.0,Y=2.0)"` / `"(R=..,G=..,B=..,A=..)"` |
 | `Link` | 参数名，如 `"Particles.NormalizedAge"` / `"Engine.Owner.SystemXAxis"` |
 | `DynamicInput` | dynamic input script 资产路径，`Id` 可选 |
-| `DataInterface` | `{ Class?, Properties? }`。给 `Class` 新建 DI，不给 `Class` 改 input 上已有的 DI。曲线 key 走 `Properties`，如 `"Curve": "(Keys=((Time=0.0,Value=1.0),(Time=1.0,Value=0.5)))"` |
+| `DataInterface` | `{ Class?, Properties? }`。给 `Class` 新建 DI，不给 `Class` 改 input 上已有的 DI。曲线 key 走 `Properties`，如 `"Curve": "(Keys=((Time=0.0,Value=1.0),(Time=1.0,Value=0.5)))"`。user 参数绑定类字段（`FNiagaraUserParameterBinding`）写 `"User.X"`，类型取系统上同名 user 参数，如 `"CallbackHandlerParameter": "User.Handler"` |
 | `Object` | 资产路径 |
 | `Reset` | `true`，退回 module 默认值 |
 

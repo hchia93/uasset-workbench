@@ -6,12 +6,15 @@
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 
+#include "NiagaraEditorUtilities.h"
 #include "NiagaraParameterStore.h"
 #include "NiagaraSystem.h"
+#include "NiagaraTypeRegistry.h"
+#include "NiagaraTypes.h"
 
 namespace
 {
-    // { "Properties": { UNiagaraSystem fields }, "UserParameters": { "User.Name": "value or asset path" } }
+    // { "Properties": {...}, "AddUserParameters": [ { "Name": "User.Name", "Type": "..." } ], "UserParameters": { "User.Name": "value" } }
     class FNiagaraSystemSettingsWriter : public INiagaraSystemWriter
     {
     public:
@@ -44,6 +47,18 @@ namespace
                 UE_LOG(LogUAssetWorkbenchEditor, Display, TEXT("Set %d system propert%s"), Applied, Applied == 1 ? TEXT("y") : TEXT("ies"));
             }
 
+            const TArray<TSharedPtr<FJsonValue>>* AddUserParameters = nullptr;
+            if ((*Settings)->TryGetArrayField(TEXT("AddUserParameters"), AddUserParameters))
+            {
+                for (const TSharedPtr<FJsonValue>& Entry : *AddUserParameters)
+                {
+                    if (!AddUserParameter(Context, Entry->AsObject()))
+                    {
+                        return false;
+                    }
+                }
+            }
+
             const TSharedPtr<FJsonObject>* UserParameters = nullptr;
             if ((*Settings)->TryGetObjectField(TEXT("UserParameters"), UserParameters))
             {
@@ -59,6 +74,92 @@ namespace
         }
 
     private:
+        static bool ResolveUserParameterType(const FString& TypeName, const FString& ClassName, FNiagaraTypeDefinition& OutType)
+        {
+            if (TypeName == TEXT("Object"))
+            {
+                if (ClassName.IsEmpty())
+                {
+                    OutType = FNiagaraTypeDefinition::GetUObjectDef();
+                    return true;
+                }
+                UClass* Class = UAssetWorkbench::ResolveClass(ClassName);
+                if (!Class)
+                {
+                    UE_LOG(LogUAssetWorkbenchEditor, Error, TEXT("Class %s not found for an Object user parameter"), *ClassName);
+                    return false;
+                }
+                OutType = FNiagaraTypeDefinition(Class);
+                return true;
+            }
+
+            TArray<FString> Names;
+            for (const FNiagaraTypeDefinition& Registered : FNiagaraTypeRegistry::GetRegisteredUserVariableTypes())
+            {
+                if (Registered.GetName() == TypeName)
+                {
+                    OutType = Registered;
+                    return true;
+                }
+                Names.Add(Registered.GetName());
+            }
+            UE_LOG(LogUAssetWorkbenchEditor, Error, TEXT("Unknown user parameter type '%s'. Types: Object, %s"), *TypeName, *FString::Join(Names, TEXT(", ")));
+            return false;
+        }
+
+        static bool AddUserParameter(FNiagaraSystemEditContext& Context, const TSharedPtr<FJsonObject>& Entry)
+        {
+            FString Name;
+            FString TypeName;
+            if (!Entry.IsValid() || !Entry->TryGetStringField(TEXT("Name"), Name) || !Entry->TryGetStringField(TEXT("Type"), TypeName))
+            {
+                UE_LOG(LogUAssetWorkbenchEditor, Error, TEXT("AddUserParameters entries need Name and Type"));
+                return false;
+            }
+            if (!Name.StartsWith(TEXT("User.")))
+            {
+                UE_LOG(LogUAssetWorkbenchEditor, Error, TEXT("User parameter name '%s' must start with User."), *Name);
+                return false;
+            }
+
+            FString ClassName;
+            Entry->TryGetStringField(TEXT("Class"), ClassName);
+            FNiagaraTypeDefinition Type;
+            if (!ResolveUserParameterType(TypeName, ClassName, Type))
+            {
+                return false;
+            }
+
+            FNiagaraUserRedirectionParameterStore& Store = Context.System->GetExposedParameters();
+            for (const FNiagaraVariableWithOffset& Existing : Store.ReadParameterVariables())
+            {
+                if (Existing.GetName().ToString() != Name)
+                {
+                    continue;
+                }
+                if (Existing.GetType() != Type)
+                {
+                    UE_LOG(LogUAssetWorkbenchEditor, Error, TEXT("User parameter %s already exists as %s"), *Name, *Existing.GetType().GetName());
+                    return false;
+                }
+                ++Context.Unchanged;
+                return true;
+            }
+
+            FNiagaraVariable Variable(Type, FName(*Name));
+            FNiagaraEditorUtilities::ResetVariableToDefaultValue(Variable);
+            Context.System->Modify();
+            if (!Store.AddParameter(Variable, true, true))
+            {
+                UE_LOG(LogUAssetWorkbenchEditor, Error, TEXT("Failed to add user parameter %s"), *Name);
+                return false;
+            }
+
+            ++Context.Ops;
+            UE_LOG(LogUAssetWorkbenchEditor, Display, TEXT("Added user parameter %s (%s)"), *Name, *Type.GetName());
+            return true;
+        }
+
         static bool ApplyUserParameter(FNiagaraSystemEditContext& Context, const FString& Name, const FString& Text)
         {
             FNiagaraUserRedirectionParameterStore& Store = Context.System->GetExposedParameters();
