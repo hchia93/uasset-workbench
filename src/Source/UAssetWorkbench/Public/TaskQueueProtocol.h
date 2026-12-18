@@ -27,6 +27,6 @@ namespace UAssetWorkbenchTaskQueue
     inline constexpr const TCHAR* FieldOutputs  = TEXT("Outputs");
     inline constexpr const TCHAR* FieldError    = TEXT("Error");
 
-    // Several editors of one project share the queue. The wrapper maps this pid to the editor_session.py entry.
+    // Several editors of one project share the queue. The wrapper maps this pid to the run_editor_session.py entry.
     inline constexpr const TCHAR* FieldEditorPid = TEXT("EditorPid");
 }

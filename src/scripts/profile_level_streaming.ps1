@@ -1,4 +1,4 @@
-# Launches an unattended editor running stream_metric_probe.py and waits for the result JSON.
+# Launches an unattended editor running profile_level_streaming.py and waits for the result JSON.
 # Never saves the level, the AlwaysLoaded to Dynamic swap stays in memory.
 #
 # The probe needs to know which level to open as the persistent one. Pass -PersistentLevel, or let
@@ -22,7 +22,7 @@ if ($null -eq $Uproject) {
     Write-Error "No .uproject found under $ProjectRoot"
 }
 
-$ProbeScript = Join-Path $PSScriptRoot "stream_metric_probe.py"
+$ProbeScript = Join-Path $PSScriptRoot "profile_level_streaming.py"
 $ResultPath = Join-Path $ProjectRoot "Saved\StreamMetric\stream_metric_result.json"
 $EditorLog = Join-Path $ProjectRoot "Saved\StreamMetric\probe_editor.log"
 $TopologyReport = Join-Path $ProjectRoot "Intermediate\AuditLevelTopology\stream_metric_topology.json"
@@ -115,7 +115,7 @@ if (-not (Test-Path $ResultPath)) {
 }
 
 Write-Output "=== RESULT ==="
-& python (Join-Path $PSScriptRoot "stream_metric_report.py") --project $ProjectRoot
+& python (Join-Path $PSScriptRoot "compose_level_streaming_report.py") --project $ProjectRoot
 if ($LASTEXITCODE -ne 0) {
     Write-Output "Report step failed, raw timings are at $ResultPath"
     exit 1

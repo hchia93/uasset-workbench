@@ -678,11 +678,11 @@ bash Plugins/UAssetWorkbench/scripts/run_commandlet.sh \
 
 ## Stream metric 工作流
 
-逐 sublevel 测加载卸载耗时，并把耗时对上规模。入口 `run_stream_metric.ps1`，一条命令跑完四步。
+逐 sublevel 测加载卸载耗时，并把耗时对上规模。入口 `profile_level_streaming.ps1`，一条命令跑完四步。
 
 ```bash
-powershell -File Plugins/UAssetWorkbench/scripts/run_stream_metric.ps1
-powershell -File Plugins/UAssetWorkbench/scripts/run_stream_metric.ps1 -PersistentLevel "/Game/Maps/L_Foo"
+powershell -File Plugins/UAssetWorkbench/scripts/profile_level_streaming.ps1
+powershell -File Plugins/UAssetWorkbench/scripts/profile_level_streaming.ps1 -PersistentLevel "/Game/Maps/L_Foo"
 ```
 
 ### 参数
@@ -698,8 +698,8 @@ powershell -File Plugins/UAssetWorkbench/scripts/run_stream_metric.ps1 -Persiste
 
 1. 跑 `AuditLevelTopology` 出拓扑报告。这一步总是执行，即使显式给了 `-PersistentLevel`，下一步要靠报告拿目标 level 的 sublevel 列表
 2. 对目标 level 的 sublevel 跑 `LevelExport` 拿规模数据，`-SkipExport` 跳过这一步
-3. 起 unattended 编辑器跑 `stream_metric_probe.py` 测耗时
-4. 跑 `stream_metric_report.py` 把耗时与规模合并成表并打印
+3. 起 unattended 编辑器跑 `profile_level_streaming.py` 测耗时
+4. 跑 `compose_level_streaming_report.py` 把耗时与规模合并成表并打印
 
 挑 persistent level 的逻辑在 ps1 里: 读拓扑报告，没给 `-PersistentLevel` 时找唯一的 `PersistentHost`，找到多个就报错并列出候选，要求显式指定。
 
@@ -718,14 +718,14 @@ powershell -File Plugins/UAssetWorkbench/scripts/run_stream_metric.ps1 -Persiste
 | `UAW_PERSISTENT_LEVEL` | 直接指定 persistent level 的包路径，优先级最高 |
 | `UAW_TOPOLOGY_REPORT` | `AuditLevelTopology` 报告路径，探针从里面找唯一的 `PersistentHost` |
 
-## stream_metric_report.py
+## compose_level_streaming_report.py
 
-把 stream metric 的耗时与 `LevelExport` 的规模按 level 名合并，出一张能看出趋势的表。`run_stream_metric.ps1` 最后一步会自动调它，也可以单独跑。
+把 stream metric 的耗时与 `LevelExport` 的规模按 level 名合并，出一张能看出趋势的表。`profile_level_streaming.ps1` 最后一步会自动调它，也可以单独跑。
 
 单看毫秒数说明不了问题，跟规模对起来才知道耗时是随内容量线性长，还是被别的因素主导。
 
 ```bash
-python Plugins/UAssetWorkbench/scripts/stream_metric_report.py
+python Plugins/UAssetWorkbench/scripts/compose_level_streaming_report.py
 ```
 
 输入: `Saved/StreamMetric/stream_metric_result.json` 与 `Intermediate/UAssetExport` 下的 `LevelExport` 产物。
@@ -740,14 +740,14 @@ python Plugins/UAssetWorkbench/scripts/stream_metric_report.py
 
 输出: 每个 sublevel 一行，列 actors、components、unique static meshes、load_ms、ms/1k（每千组件的加载毫秒）、unload_ms、gc_ms，按组件数排序，末行给合计。缺某个 level 的 `LevelExport` 产物时会把它列出来，提示先跑 `LevelExport`。
 
-规模解析直接复用 `level_budget_audit.py`，没有重复实现。
+规模解析直接复用 `audit_level_budget.py`，没有重复实现。
 
-## level_budget_audit.py
+## audit_level_budget.py
 
 离线读 `LevelExport` 的 JSON，出组件预算表。
 
 ```bash
-python Plugins/UAssetWorkbench/scripts/level_budget_audit.py --budget 2000
+python Plugins/UAssetWorkbench/scripts/audit_level_budget.py --budget 2000
 ```
 
 前置: 先跑过 `LevelExport`，这个脚本只读那些产物。

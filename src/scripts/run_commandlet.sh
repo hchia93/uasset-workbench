@@ -7,7 +7,7 @@
 #      HEARTBEAT_FRESHNESS_SEC, or the pid it holds still running), an in-editor
 #      queue subsystem is active. Write a pending task json, wait for the
 #      corresponding done/<uuid>.json.
-#   2. If editor_session.py has a live editor of this project registered but its
+#   2. If run_editor_session.py has a live editor of this project registered but its
 #      heartbeat is not up yet, the editor is still starting. Wait for the
 #      heartbeat, then take route 1.
 #   3. Otherwise, launch the commandlet directly (legacy path). The commandlet
@@ -211,9 +211,9 @@ report_export_outputs() {
     return "$rc"
 }
 
-# 0 if editor_session.py has a live editor of this project registered.
+# 0 if run_editor_session.py has a live editor of this project registered.
 is_registered_editor_running() {
-    python "$SCRIPT_DIR/editor_session.py" running --uproject "$UPROJECT" >/dev/null 2>&1
+    python "$SCRIPT_DIR/run_editor_session.py" running --uproject "$UPROJECT" >/dev/null 2>&1
 }
 
 # A registered editor writes its first heartbeat some seconds into startup. A standalone commandlet started in that
@@ -303,7 +303,7 @@ EOF
     local editor_pid editor_line
     editor_pid=$(grep -o '"EditorPid"[[:space:]]*:[[:space:]]*[0-9]\+' "$done_path" | grep -o '[0-9]\+$')
     if [ -n "$editor_pid" ]; then
-        editor_line=$(python "$SCRIPT_DIR/editor_session.py" list 2>/dev/null | grep " pid=$editor_pid ")
+        editor_line=$(python "$SCRIPT_DIR/run_editor_session.py" list 2>/dev/null | grep " pid=$editor_pid ")
         echo "[run_commandlet] ran in ${editor_line:-unregistered editor pid=$editor_pid}" >&2
     fi
     if [ -n "$error_text" ]; then

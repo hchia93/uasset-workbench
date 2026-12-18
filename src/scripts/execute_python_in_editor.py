@@ -2,10 +2,10 @@
 # python remote-execution protocol: multicast discovery, then the editor dials back
 # over TCP and runs the command in-process.
 # Only editors of this script's own project answer. With several of them up, --editor
-# picks one by its editor_session.py index.
+# picks one by its run_editor_session.py index.
 # Usage:
-#   python exec_in_editor.py [--editor <index>] <script.py>
-#   python exec_in_editor.py [--editor <index>] --cmd "unreal.log('hi')"
+#   python execute_python_in_editor.py [--editor <index>] <script.py>
+#   python execute_python_in_editor.py [--editor <index>] --cmd "unreal.log('hi')"
 
 import json
 import os
@@ -16,7 +16,7 @@ import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import editor_session
+import run_editor_session
 
 MULTICAST_GROUP = ("239.0.0.1", 6766)
 LOCAL_ADAPTER = "127.0.0.1"
@@ -117,7 +117,7 @@ def probe_pid(udp, node):
 
 def matches_project(data, project_dir):
     root = data.get("project_root")
-    return not root or editor_session.normalize_dir(root) == editor_session.normalize_dir(project_dir)
+    return not root or run_editor_session.normalize_dir(root) == run_editor_session.normalize_dir(project_dir)
 
 
 def main():
@@ -127,7 +127,7 @@ def main():
         editor_index, args = int(args[1]), args[2:]
 
     if not args:
-        print("usage: exec_in_editor.py [--editor <index>] <script.py> | --cmd <statement>")
+        print("usage: execute_python_in_editor.py [--editor <index>] <script.py> | --cmd <statement>")
         return 2
 
     if args[0] == "--cmd":
@@ -137,9 +137,9 @@ def main():
 
     session = None
     if editor_index is not None:
-        session = editor_session.find_session(editor_index)
+        session = run_editor_session.find_session(editor_index)
         if session is None:
-            print("FAIL: no live editor #{} in the registry, see editor_session.py list".format(editor_index))
+            print("FAIL: no live editor #{} in the registry, see run_editor_session.py list".format(editor_index))
             return 1
         project_dir = Path(session["uproject"]).parent
     else:
@@ -166,7 +166,7 @@ def main():
             return 1
     elif len(candidates) > 1:
         print("FAIL: {} editors of {} are up, pick one with --editor <index>:".format(len(candidates), project_dir))
-        editor_session.cmd_list()
+        run_editor_session.cmd_list()
         return 1
     else:
         target = candidates[0]

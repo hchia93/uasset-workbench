@@ -2,7 +2,7 @@
 # Reads the exported level JSON and prints a per-level table against a component budget.
 #
 # Usage:
-#   python level_budget_audit.py [--project <dir>] [--levels <glob>] [--budget <n>]
+#   python audit_level_budget.py [--project <dir>] [--levels <glob>] [--budget <n>]
 #
 # Defaults assume this script still sits under <Project>/Plugins/UAssetWorkbench/scripts/.
 
@@ -37,10 +37,8 @@ def default_project_dir():
     return os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 
 
-def audit_level(path):
-    with open(path, encoding="utf-8") as f:
-        level = json.load(f)
-
+def count_level(level):
+    """Counts of one parsed level export."""
     actors = level.get("Actors", [])
     component_count = 0
     lights = 0
@@ -65,13 +63,22 @@ def audit_level(path):
                 static_meshes.add(found.group(1).split(".")[0])
 
     return {
-        "name": level.get("LevelName", os.path.basename(path)),
-        "exported": level.get("ExportTimestamp", "?"),
         "actors": len(actors),
         "components": component_count,
         "lights": lights,
         "spline_mesh_components": spline_mesh_components,
         "unique_static_meshes": len(static_meshes),
+    }
+
+
+def audit_level(path):
+    with open(path, encoding="utf-8") as f:
+        level = json.load(f)
+
+    return {
+        "name": level.get("LevelName", os.path.basename(path)),
+        "exported": level.get("ExportTimestamp", "?"),
+        **count_level(level),
     }
 
 

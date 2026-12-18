@@ -2,11 +2,11 @@
 # actually in each sublevel instead of as bare milliseconds.
 #
 # Inputs:
-#   Saved/StreamMetric/stream_metric_result.json      from run_stream_metric.ps1
+#   Saved/StreamMetric/stream_metric_result.json      from profile_level_streaming.ps1
 #   Intermediate/UAssetExport/**/<level>.json         from LevelExport
 #
 # Usage:
-#   python stream_metric_report.py [--project <dir>] [--result <path>] [--csv <path>]
+#   python compose_level_streaming_report.py [--project <dir>] [--result <path>] [--csv <path>]
 
 import argparse
 import glob
@@ -14,7 +14,7 @@ import json
 import os
 import sys
 
-from level_budget_audit import audit_level, default_project_dir, latest_exports
+from audit_level_budget import audit_level, default_project_dir, latest_exports
 
 
 def load_timings(result_path):

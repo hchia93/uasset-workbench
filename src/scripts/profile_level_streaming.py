@@ -1,4 +1,4 @@
-# Stream metric probe. Runs inside UnrealEditor via -ExecCmds="py stream_metric_probe.py".
+# Stream metric probe. Runs inside UnrealEditor via -ExecCmds="py profile_level_streaming.py".
 # Replaces AlwaysLoaded sublevels with LevelStreamingDynamic in-memory (never saved),
 # starts Simulate, per sublevel measures: unload wall ms, gc ms, load wall ms, worst frame ms.
 # Output: Saved/StreamMetric/stream_metric_result.json (incremental, survives crash).

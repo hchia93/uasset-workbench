@@ -99,8 +99,8 @@
 | 想知道哪些 Niagara 的 GPU bounds、scalability、warmup、emitter 数、renderer 与 sim target 有问题 | `AuditNiagara`，`Spec` 直接喂 `EditNiagaraSystem` | Audit + Edit |
 | 想知道哪些声音没设 concurrency、3D 用途缺 attenuation、sound class 为空 | `AuditSound` | Audit |
 | 想知道 PCG graph 有没有没接的必需 pin、孤立节点、空子图、没人读的参数，或关卡上的 PCGComponent 配置有没有问题 | `AuditPCG` | Audit |
-| 想测每个 sublevel 的加载卸载耗时 | `run_stream_metric.ps1` | 脚本 |
-| 想看每个 level 的组件数是否超预算 | 先 `LevelExport`，再 `level_budget_audit.py` | Export + 脚本 |
+| 想测每个 sublevel 的加载卸载耗时 | `profile_level_streaming.ps1` | 脚本 |
+| 想看每个 level 的组件数是否超预算 | 先 `LevelExport`，再 `audit_level_budget.py` | Export + 脚本 |
 
 拿不准 Blueprint 里的问题出在 C++ 还是图上时，先 `BlueprintEdGraphExport` 看图，再决定。
 
@@ -178,7 +178,7 @@ Audit。`AuditLevelReference` 与 `AuditLevelTopology` 不吃 `AssetList`，位�
 
 ## 编辑器会话
 
-编辑器一律经 `scripts/editor_session.py` 起停，多个 agent、同一项目的多份 checkout 共用一台机器也不互相踩。
+编辑器一律经 `scripts/run_editor_session.py` 起停，多个 agent、同一项目的多份 checkout 共用一台机器也不互相踩。
 
 注册表: `%LOCALAPPDATA%\UAssetWorkbench\editor_sessions.json`，全机共享
 
@@ -194,11 +194,11 @@ Audit。`AuditLevelReference` 与 `AuditLevelTopology` 不吃 `AssetList`，位�
 
 自动化测试进程（命令行带 `-TestExit=` 或 `Automation RunTests` 的 UnrealEditor-Cmd）不建 task queue 子系统，不写 `.alive`。测试刚结束就调 wrapper 会直接走独立 commandlet。
 
-`exec_in_editor.py` 只连本项目的编辑器，按 remote execution pong 的 `project_root` 过滤。本项目开着不止一个编辑器时直接失败并列出候选，用 `--editor <N>` 点名，按 pid 校验。
+`execute_python_in_editor.py` 只连本项目的编辑器，按 remote execution pong 的 `project_root` 过滤。本项目开着不止一个编辑器时直接失败并列出候选，用 `--editor <N>` 点名，按 pid 校验。
 
 ```bash
-python Plugins/UAssetWorkbench/scripts/exec_in_editor.py [--editor <N>] <script.py>
-python Plugins/UAssetWorkbench/scripts/exec_in_editor.py [--editor <N>] --cmd "<statement>"
+python Plugins/UAssetWorkbench/scripts/execute_python_in_editor.py [--editor <N>] <script.py>
+python Plugins/UAssetWorkbench/scripts/execute_python_in_editor.py [--editor <N>] --cmd "<statement>"
 ```
 
 `run_commandlet.sh` 用的 in-editor 队列在各项目自己的 `Saved/` 下，天然跟着项目走。同项目的两个编辑器共用一个队列。
@@ -211,7 +211,7 @@ python Plugins/UAssetWorkbench/scripts/exec_in_editor.py [--editor <N>] --cmd "<
 
 保存触发的资产校验在摘要之前对本 run 存过的包同步跑完，每条记成 `Save validation: <asset>: <message>`，计入本页的 warning 与 error 计数。
 
-queue 路径跑完后 wrapper 在 `task <uuid> done exit=N` 下面打印 `[run_commandlet] ran in EDITOR #N pid=... owner=...`，点名接手任务的编辑器。没在 `editor_session.py` 登记的编辑器打印 `ran in unregistered editor pid=<pid>`。
+queue 路径跑完后 wrapper 在 `task <uuid> done exit=N` 下面打印 `[run_commandlet] ran in EDITOR #N pid=... owner=...`，点名接手任务的编辑器。没在 `run_editor_session.py` 登记的编辑器打印 `ran in unregistered editor pid=<pid>`。
 
 编辑器关着时走 commandlet 路径，没有 UI，记录在 `Saved/Logs/` 下的日志文件里。
 
@@ -257,11 +257,11 @@ Audit。
 | 坑 | 处理 |
 | --- | --- |
 | 编辑器开着时直接起 commandlet | 一律走 wrapper。commandlet 检测到活的 heartbeat 会退出码 2 自保 |
-| 刚关编辑器 15 秒内调 wrapper | heartbeat 还算新鲜，任务先进队列，等到 heartbeat 过期 wrapper 撤回任务并退 1。关编辑器后等 15 秒再调。经 `editor_session.py` 的 `close` / `release` 关的不受影响，它们当场删掉 `.alive` |
-| 编辑器刚起、heartbeat 还没上线就调 wrapper | `editor_session.py` 登记了本项目的活编辑器时，wrapper 打印 `a registered editor of this project is starting, waiting for its task queue heartbeat` 并等最多 300 秒，heartbeat 一上线就走队列。编辑器先退出则改走独立 commandlet，等满仍无 heartbeat 退 2 |
+| 刚关编辑器 15 秒内调 wrapper | heartbeat 还算新鲜，任务先进队列，等到 heartbeat 过期 wrapper 撤回任务并退 1。关编辑器后等 15 秒再调。经 `run_editor_session.py` 的 `close` / `release` 关的不受影响，它们当场删掉 `.alive` |
+| 编辑器刚起、heartbeat 还没上线就调 wrapper | `run_editor_session.py` 登记了本项目的活编辑器时，wrapper 打印 `a registered editor of this project is starting, waiting for its task queue heartbeat` 并等最多 300 秒，heartbeat 一上线就走队列。编辑器先退出则改走独立 commandlet，等满仍无 heartbeat 退 2 |
 | 编辑器刚起，排进队列的任务迟迟不开跑 | heartbeat 随编辑器启动就上线，任务要等 asset registry 首轮扫描结束、再过一帧才被取走执行。照常等结果，不用撤回重排 |
-| 编辑器刚起就调 `exec_in_editor.py` | Python remote execution 比任务队列 heartbeat 晚几秒上线，实测 `-NullRHI` 下约 24 秒，此前报 `FAIL: no editor of <dir> answered the ping`。稍等再重试 |
-| 按映像名杀编辑器，`taskkill /IM UnrealEditor.exe` 或 `Stop-Process -Name UnrealEditor` | 会连带杀掉本机其他 agent 的编辑器。只关自己起的，走 `editor_session.py` 的 `close` / `release` |
+| 编辑器刚起就调 `execute_python_in_editor.py` | Python remote execution 比任务队列 heartbeat 晚几秒上线，实测 `-NullRHI` 下约 24 秒，此前报 `FAIL: no editor of <dir> answered the ping`。稍等再重试 |
+| 按映像名杀编辑器，`taskkill /IM UnrealEditor.exe` 或 `Stop-Process -Name UnrealEditor` | 会连带杀掉本机其他 agent 的编辑器。只关自己起的，走 `run_editor_session.py` 的 `close` / `release` |
 | 在 `EXTRA_ARGS` 里写 `-assets=` | 入口资产只走位置参数 `AssetList`。wrapper 由它生成 `-assets`，queue 路径由任务 json 的 `Assets` 数组构造，两边在 `AssetList` 为空时都不发这个 flag |
 | 导出的 JSON 可能上万行 | 先 grep 定位再按行号区间读，不要整份读进上下文 |
 | `RedirectBlueprintEvent`、`RedirectBlueprintPin`、`DeleteBlueprintNode` 默认不写盘 | 先读 dry run 输出，确认命中的资产与节点，再加 `-apply` |
@@ -299,7 +299,7 @@ Audit。
 | `AuditMaterial` 报出成片的 U3 | U3 是「flag 开着但扫描范围里没找到消费者」，缩小的扫描范围本身就会造出一批。先把范围放到 `/Game` 再看，U3 不进 `Spec`，也不会被 `EditMaterialAsset` 自动关掉 |
 | 编辑器关着跑 `EditMaterialAsset` 改图，指望它拦下编译错误 | 改图后的编译检查只在编辑器开着时生效。独立 commandlet 跑在 `-nullrhi`，只打一条 skipped warning。要拦编译错误就开着编辑器走 queue |
 | `EditMaterialAsset` 的 `Node` 写了上一轮 spec 的 `Id` | `Id` 只在本轮有效。跨轮用导出的 `Name` 或 `Label` |
-| `level_budget_audit.py` 结论对不上现状 | 它只读 `LevelExport` 的产物，产物过期就得到过期结论。脚本会打印导出日期，先看那个 |
+| `audit_level_budget.py` 结论对不上现状 | 它只读 `LevelExport` 的产物，产物过期就得到过期结论。脚本会打印导出日期，先看那个 |
 | `PCGCatalogExport` 不带 `-filter=` | 全量几百个节点类刷爆上下文，先按类名或分类过滤 |
 | 把 PCG 的 `NodeId` 当 guid | 它是 object name，复制粘贴出来的节点会换名，改图前先重导一次 |
 | `PCGGraphExport` 的 `Settings` 看不到全部字段 | 默认只出相对 CDO 的 delta，全量加 `-full` |

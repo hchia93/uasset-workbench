@@ -1,11 +1,11 @@
 # Launches and closes editors through a machine-wide registry so several agents can share one machine.
 # Every editor gets an index. Whoever launched an editor is the only one allowed to close it.
 # Usage:
-#   python editor_session.py launch --owner <name> [--uproject <path>] [--visible] [--nosound] [-- <extra editor args>]
-#   python editor_session.py close --owner <name> <index>
-#   python editor_session.py release --owner <name> [--uproject <path>]
-#   python editor_session.py list
-#   python editor_session.py running [--uproject <path>]
+#   python run_editor_session.py launch --owner <name> [--uproject <path>] [--visible] [--nosound] [-- <extra editor args>]
+#   python run_editor_session.py close --owner <name> <index>
+#   python run_editor_session.py release --owner <name> [--uproject <path>]
+#   python run_editor_session.py list
+#   python run_editor_session.py running [--uproject <path>]
 
 import json
 import os
@@ -115,7 +115,7 @@ def cmd_launch(owner, uproject, visible, nosound, extra_args):
 
     print(describe(session))
     for other in same_project:
-        print("NOTE: {} also runs this project, pass --editor {} to exec_in_editor.py".format(describe(other), index))
+        print("NOTE: {} also runs this project, pass --editor {} to execute_python_in_editor.py".format(describe(other), index))
     return EXIT_OK
 
 
@@ -202,7 +202,7 @@ def find_session(index):
 
 def main(argv):
     if not argv:
-        print("usage: editor_session.py launch --owner <name> | close --owner <name> <index> | release --owner <name> | list")
+        print("usage: run_editor_session.py launch --owner <name> | close --owner <name> <index> | release --owner <name> | list")
         return EXIT_USAGE
 
     command, rest = argv[0], argv[1:]
@@ -242,7 +242,7 @@ def main(argv):
     if command == "release":
         return cmd_release(owner, uproject)
 
-    print("usage: editor_session.py launch --owner <name> | close --owner <name> <index> | release --owner <name> | list")
+    print("usage: run_editor_session.py launch --owner <name> | close --owner <name> <index> | release --owner <name> | list")
     return EXIT_USAGE
 
 
