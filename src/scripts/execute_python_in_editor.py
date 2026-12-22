@@ -3,9 +3,10 @@
 # over TCP and runs the command in-process.
 # Only editors of this script's own project answer. With several of them up, --editor
 # picks one by its run_editor_session.py index.
+# A secondary owner needs the run-script permission. --read-only declares a script without side effects and needs run-read-only-script.
 # Usage:
-#   python execute_python_in_editor.py [--editor <index>] <script.py>
-#   python execute_python_in_editor.py [--editor <index>] --cmd "unreal.log('hi')"
+#   python execute_python_in_editor.py [--editor <index>] [--read-only] <script.py>
+#   python execute_python_in_editor.py [--editor <index>] [--read-only] --cmd "unreal.log('hi')"
 
 import json
 import os
@@ -125,9 +126,12 @@ def main():
     editor_index = None
     if len(args) >= 2 and args[0] == "--editor":
         editor_index, args = int(args[1]), args[2:]
+    permission = "run-script"
+    if args and args[0] == "--read-only":
+        permission, args = "run-read-only-script", args[1:]
 
     if not args:
-        print("usage: execute_python_in_editor.py [--editor <index>] <script.py> | --cmd <statement>")
+        print("usage: execute_python_in_editor.py [--editor <index>] [--read-only] <script.py> | --cmd <statement>")
         return 2
 
     if args[0] == "--cmd":
@@ -144,6 +148,11 @@ def main():
         project_dir = Path(session["uproject"]).parent
     else:
         project_dir = Path(__file__).resolve().parents[3]
+
+    refusals = run_editor_session.find_refusals(project_dir, permission, editor_index)
+    if refusals:
+        run_editor_session.print_refusals(refusals, permission)
+        return run_editor_session.EXIT_REFUSED
 
     udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
     udp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)

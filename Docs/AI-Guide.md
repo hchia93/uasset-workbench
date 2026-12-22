@@ -185,21 +185,54 @@ Audit。`AuditLevelReference` 与 `AuditLevelTopology` 不吃 `AssetList`，位�
 
 | 命令 | 作用 |
 | --- | --- |
-| `launch --owner <name> [--uproject <path>] [--visible] [--nosound] [-- <editor args>]` | 起编辑器，分配最小空闲编号，打印 `EDITOR #N pid=... owner=... project=... sound=on\|off`。默认带 `-RenderOffScreen -unattended -nosplash`，不建窗口、不抢焦点，`--visible` 才开窗口。离屏编辑器照样从音箱出声，`--nosound` 显式加 `-nosound`，不默认静音，要验证音频时不加。同项目没有别的活编辑器时才清 task queue 的 `.alive` heartbeat |
+| `launch --owner <name> [--secondary <name>=<权限>]... [--uproject <path>] [--visible] [--nosound] [-- <editor args>]` | 起编辑器，分配最小空闲编号，打印 `EDITOR #N pid=... primary=... secondary=[...] project=... sound=on\|off`。默认带 `-RenderOffScreen -unattended -nosplash`，不建窗口、不抢焦点，`--visible` 才开窗口。离屏编辑器照样从音箱出声，`--nosound` 显式加 `-nosound`，不默认静音，要验证音频时不加。同项目没有别的活编辑器时才清 task queue 的 `.alive` heartbeat |
 | `close --owner <name> <N>` | 用 `taskkill /F /T /PID` 关掉 #N，删掉它留下的 `.alive`。#N 属于别的 owner 时拒绝，退出码 3 |
-| `release --owner <name> [--uproject <path>]` | 关掉本 owner 在该项目上的全部编辑器，删掉它们留下的 `.alive`。别的 owner 的编辑器还占着项目时退出码 3，此时 build 会撞上被锁的二进制 |
-| `list` | 列出活编辑器的编号、pid、owner、项目、声音开关 |
-| `running [--uproject <path>]` | 本项目有登记的活编辑器时列出并退 0，没有退 1。`run_commandlet.sh` 靠它认出正在启动的编辑器 |
+| `release --owner <name> [--uproject <path>]` | 关掉本 owner 在该项目上的全部编辑器，删掉它们留下的 `.alive`。别的 owner 的编辑器或没登记的进程还占着项目时退出码 3，此时 build 会撞上被锁的二进制 |
+| `request --as <name> <N> <权限>` | 申请借用 #N，多项用逗号分隔。全部已有退 0，等批准退 1 并打印要发给 Primary 的消息 |
+| `grant --owner <name> <N> <secondary> [<权限>]` | Primary 加权限，不写就按对方申请的给，写了就只给写的 |
+| `revoke --owner <name> <N> <secondary> [<权限>]` | Primary 收回指定权限，不写就全部收回 |
+| `request-close --as <name> <N>` | 请 Primary 关掉 #N，比如要编译。登记排队顺序，打印要发给 Primary 的消息，退 1。#N 已经不在时退 0 |
+| `check [--uproject <path>] <权限\|RunName>` | 当前会话有没有这项权限，不能退 3。两个调用脚本自动跑它 |
+| `list` | 列出活编辑器的编号、pid、Primary、Secondary 与权限、项目、声音开关。没登记的进程列成 `UNREGISTERED editor\|game\|commandlet`，前两种当作用户自己开的 |
+| `running [--uproject <path>]` | 本项目有活编辑器时列出并退 0，登记与否都算，没有退 1。`run_commandlet.sh` 靠它认出正在启动的编辑器 |
 
-`--owner` 必填，用 agent 或 session 的稳定名字。谁起的编辑器谁关，记住自己的编号。
+`--owner` 必填，用其他 agent 发消息时找得到的 session 名。谁起的编辑器谁关，记住自己的编号。
+
+### 借用别人的编辑器
+
+起编辑器的是 Primary Owner，借用的是 Secondary Owner。借用由两个 agent 直接谈，不经用户转发。
+
+| 权限 | 能做 |
+| --- | --- |
+| `export-uasset` | `*Export` |
+| `audit-uasset` | `Audit*` |
+| `edit-uasset` | Import / Edit 组 |
+| `migrate-uasset` | Migrate 组。会改到没点名的引用方，`RenameAsset` 还会保存编辑器里所有未保存的包，Primary 批准前先存好或还原自己的改动 |
+| `run-read-only-script` | `execute_python_in_editor.py --read-only`，脚本没有副作用 |
+| `run-script` | `execute_python_in_editor.py`，任意 python |
+| 没有对应权限，只归 Primary | 关编辑器、编译与换 DLL、切地图、PIE、长时间占住编辑器的 run |
+
+各项权限平铺，互不包含，要哪几项就逐项列出。
+
+流程:
+
+1. Secondary 被拒时，照提示跑 `request`，把打印出来的消息补上资产与预计时长，直接发给 Primary
+2. Primary 收到就处理: 不冲突就 `grant` 并回一句，冲突就回原因。对方要改的资产自己也在改，或马上要编译，才算冲突
+3. Secondary 等回复时先做不需要编辑器的部分
+4. 需要对方关编辑器时跑 `request-close`，同样把打印的消息直接发给 Primary。能借用解决的不要求关
+5. Primary 关编辑器后，按 `NOTE` 点名通知 Secondary 和排在第一的等待者。有人排队时不要马上重开，等待者用完按顺序交给下一个
+
+少等一轮: 起编辑器时预先批准，`--secondary "*=export-uasset,audit-uasset"` 对所有 agent 生效，`--secondary "<name>=edit-uasset"` 只给点名的 agent。点名的 agent 首次使用前跑一次 `request`，当场通过。
+
+身份按 `CLAUDE_CODE_SESSION_ID` 认，Primary 不用额外操作。起编辑器前不要清 `CLAUDE_*` 变量，`launch` 会替编辑器进程清掉。Primary 换了会话时，用原名跑一次 `request` 取回。Owner 是 Windows 用户名的编辑器算用户自己开的，没点名 Secondary 时不限制 agent。
 
 自动化测试进程（命令行带 `-TestExit=` 或 `Automation RunTests` 的 UnrealEditor-Cmd）不建 task queue 子系统，不写 `.alive`。测试刚结束就调 wrapper 会直接走独立 commandlet。
 
 `execute_python_in_editor.py` 只连本项目的编辑器，按 remote execution pong 的 `project_root` 过滤。本项目开着不止一个编辑器时直接失败并列出候选，用 `--editor <N>` 点名，按 pid 校验。
 
 ```bash
-python Plugins/UAssetWorkbench/scripts/execute_python_in_editor.py [--editor <N>] <script.py>
-python Plugins/UAssetWorkbench/scripts/execute_python_in_editor.py [--editor <N>] --cmd "<statement>"
+python Plugins/UAssetWorkbench/scripts/execute_python_in_editor.py [--editor <N>] [--read-only] <script.py>
+python Plugins/UAssetWorkbench/scripts/execute_python_in_editor.py [--editor <N>] [--read-only] --cmd "<statement>"
 ```
 
 `run_commandlet.sh` 用的 in-editor 队列在各项目自己的 `Saved/` 下，天然跟着项目走。同项目的两个编辑器共用一个队列。
@@ -212,7 +245,7 @@ python Plugins/UAssetWorkbench/scripts/execute_python_in_editor.py [--editor <N>
 
 保存触发的资产校验在摘要之前对本 run 存过的包同步跑完，每条记成 `Save validation: <asset>: <message>`，计入本页的 warning 与 error 计数。
 
-queue 路径跑完后 wrapper 在 `task <uuid> done exit=N` 下面打印 `[run_commandlet] ran in EDITOR #N pid=... owner=...`，点名接手任务的编辑器。没在 `run_editor_session.py` 登记的编辑器打印 `ran in unregistered editor pid=<pid>`。
+queue 路径跑完后 wrapper 在 `task <uuid> done exit=N` 下面打印 `[run_commandlet] ran in EDITOR #N pid=... primary=...`，点名接手任务的编辑器。没在 `run_editor_session.py` 登记的编辑器打印 `ran in unregistered editor pid=<pid>`。
 
 编辑器关着时走 commandlet 路径，没有 UI，记录在 `Saved/Logs/` 下的日志文件里。
 
@@ -259,7 +292,7 @@ Audit。
 | --- | --- |
 | 编辑器开着时直接起 commandlet | 一律走 wrapper。commandlet 检测到活的 heartbeat 会退出码 2 自保 |
 | 刚关编辑器 15 秒内调 wrapper | heartbeat 还算新鲜，任务先进队列，等到 heartbeat 过期 wrapper 撤回任务并退 1。关编辑器后等 15 秒再调。经 `run_editor_session.py` 的 `close` / `release` 关的不受影响，它们当场删掉 `.alive` |
-| 编辑器刚起、heartbeat 还没上线就调 wrapper | `run_editor_session.py` 登记了本项目的活编辑器时，wrapper 打印 `a registered editor of this project is starting, waiting for its task queue heartbeat` 并等最多 300 秒，heartbeat 一上线就走队列。编辑器先退出则改走独立 commandlet，等满仍无 heartbeat 退 2 |
+| 编辑器刚起、heartbeat 还没上线就调 wrapper | `run_editor_session.py` 找到本项目的活编辑器时，wrapper 打印 `an editor of this project is starting, waiting for its task queue heartbeat` 并等最多 300 秒，heartbeat 一上线就走队列。编辑器先退出则改走独立 commandlet，等满仍无 heartbeat 退 2 |
 | 编辑器刚起，排进队列的任务迟迟不开跑 | heartbeat 随编辑器启动就上线，任务要等 asset registry 首轮扫描结束、再过一帧才被取走执行。照常等结果，不用撤回重排 |
 | 编辑器刚起就调 `execute_python_in_editor.py` | Python remote execution 比任务队列 heartbeat 晚几秒上线，实测 `-NullRHI` 下约 24 秒，此前报 `FAIL: no editor of <dir> answered the ping`。稍等再重试 |
 | 按映像名杀编辑器，`taskkill /IM UnrealEditor.exe` 或 `Stop-Process -Name UnrealEditor` | 会连带杀掉本机其他 agent 的编辑器。只关自己起的，走 `run_editor_session.py` 的 `close` / `release` |

@@ -7,7 +7,7 @@
 #      HEARTBEAT_FRESHNESS_SEC, or the pid it holds still running), an in-editor
 #      queue subsystem is active. Write a pending task json, wait for the
 #      corresponding done/<uuid>.json.
-#   2. If run_editor_session.py has a live editor of this project registered but its
+#   2. If run_editor_session.py finds a live editor of this project but its
 #      heartbeat is not up yet, the editor is still starting. Wait for the
 #      heartbeat, then take route 1.
 #   3. Otherwise, launch the commandlet directly (legacy path). The commandlet
@@ -36,7 +36,8 @@
 # Exit codes (passed straight through from the commandlet):
 #   0 - success
 #   1 - failure, bad args, or an expected output is missing
-#   2 - bad invocation, or the editor is running and the run refused to fight it for the project lock
+#   2 - bad invocation, or the editor is running and the run refused to fight it for the project lock,
+#       or its primary owner has not granted this run (export-uasset, audit-uasset, edit-uasset for Edit* *Import Create*, migrate-uasset for the rest)
 #   3 - audit runs only: the run itself succeeded and the report lists something to fix
 
 set -u
@@ -211,23 +212,23 @@ report_export_outputs() {
     return "$rc"
 }
 
-# 0 if run_editor_session.py has a live editor of this project registered.
-is_registered_editor_running() {
+# 0 if run_editor_session.py finds a live editor of this project, registered or not.
+is_project_editor_running() {
     python "$SCRIPT_DIR/run_editor_session.py" running --uproject "$UPROJECT" >/dev/null 2>&1
 }
 
-# A registered editor writes its first heartbeat some seconds into startup. A standalone commandlet started in that
+# An editor writes its first heartbeat some seconds into startup. A standalone commandlet started in that
 # window writes the same assets the editor is loading, and the editor never picks up the new dependency edges.
 # 0 once the heartbeat is up, 1 if the editor went away first, 2 if it stayed silent past the wait.
 wait_for_startup_heartbeat() {
     local start_ts now
     start_ts=$(date +%s)
-    echo "[run_commandlet] a registered editor of this project is starting, waiting for its task queue heartbeat" >&2
+    echo "[run_commandlet] an editor of this project is starting, waiting for its task queue heartbeat" >&2
     while true; do
         if is_heartbeat_fresh; then
             return 0
         fi
-        if ! is_registered_editor_running; then
+        if ! is_project_editor_running; then
             return 1
         fi
         now=$(date +%s)
@@ -427,12 +428,17 @@ route_commandlet() {
     return "$RC"
 }
 
+python "$SCRIPT_DIR/run_editor_session.py" check --uproject "$UPROJECT" "$RUN" >&2
+if [ $? -eq 3 ]; then
+    exit 2
+fi
+
 if is_heartbeat_fresh; then
     route_queue
     exit $?
 fi
 
-if is_registered_editor_running; then
+if is_project_editor_running; then
     wait_for_startup_heartbeat
     case $? in
         0)
@@ -440,11 +446,11 @@ if is_registered_editor_running; then
             exit $?
             ;;
         2)
-            echo "[run_commandlet] the registered editor wrote no heartbeat within ${HEARTBEAT_STARTUP_WAIT_SEC}s, refusing to run beside it" >&2
+            echo "[run_commandlet] the editor wrote no heartbeat within ${HEARTBEAT_STARTUP_WAIT_SEC}s, refusing to run beside it" >&2
             exit 2
             ;;
     esac
-    echo "[run_commandlet] the registered editor exited before its heartbeat came up, running standalone" >&2
+    echo "[run_commandlet] the editor exited before its heartbeat came up, running standalone" >&2
 fi
 
 route_commandlet
