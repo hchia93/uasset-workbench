@@ -31,6 +31,7 @@ public:
 };
 
 TUniquePtr<IAnimAssetWriter> MakeAnimNotifyWriter();
+TUniquePtr<IAnimAssetWriter> MakeAnimNotifyTrackWriter();
 TUniquePtr<IAnimAssetWriter> MakeAnimCurveWriter();
 TUniquePtr<IAnimAssetWriter> MakeAnimSyncMarkerWriter();
 TUniquePtr<IAnimAssetWriter> MakeAnimMontageSectionWriter();

@@ -24,6 +24,7 @@ namespace
         Writers.Add(MakeAnimCurveWriter());
         Writers.Add(MakeAnimSyncMarkerWriter());
         Writers.Add(MakeAnimNotifyWriter());
+        Writers.Add(MakeAnimNotifyTrackWriter());
         return Writers;
     }
 }
@@ -160,7 +161,7 @@ bool UEditAnimAssetCommandlet::ApplyTarget(const TSharedPtr<FJsonObject>& Entry,
 
     if (Matched == 0)
     {
-        UE_LOG(LogUAssetWorkbenchEditor, Error, TEXT("%s writes nothing. Expected Notifies, Curves, SyncMarkers, Sections or Slots"), *AssetPath);
+        UE_LOG(LogUAssetWorkbenchEditor, Error, TEXT("%s writes nothing. Expected Notifies, Tracks, Curves, SyncMarkers, Sections or Slots"), *AssetPath);
         return false;
     }
 

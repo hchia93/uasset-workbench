@@ -7,7 +7,7 @@
 | RunName | 编辑对象 |
 | --- | --- |
 | `EditBlueprint` | Blueprint 的组件、控件、变量、默认值、函数、分发器、接口、状态机、图、排版 |
-| `EditAnimAsset` | AnimSequence / AnimMontage 的 notify 与曲线，Sequence 另有 sync marker，Montage 另有 section 与 slot |
+| `EditAnimAsset` | AnimSequence / AnimMontage 的 notify、notify 轨道与曲线，Sequence 另有 sync marker，Montage 另有 section 与 slot |
 | `EditTextureAsset` | Texture2D 的构建设置 |
 | `EditMeshAsset` | StaticMesh 的 LOD 数与每级 reduction、Nanite、碰撞、材质槽指派，SkeletalMesh 的 Nanite 与材质槽 |
 | `EditMaterialAsset` | Material 与 MaterialFunction 的设定和节点图，MaterialInstanceConstant 与 MaterialFunctionInstance 的 parent 与参数覆写，MaterialParameterCollection 的参数 |
@@ -766,12 +766,13 @@ Stack 保持第一个节点不动，其余按 spec 顺序排在它后面。
 | Spec key | Writer | 写什么 |
 | --- | --- | --- |
 | `Notifies` | `FAnimNotifyWriter` | AnimNotify 与 AnimNotifyState 的增删改 |
+| `Tracks` | `FAnimNotifyTrackWriter` | notify 轨道的名字、顺序与每条轨道上的 notify |
 | `Curves` | `FAnimCurveWriter` | float curve 的增删改名与关键帧写入 |
 | `SyncMarkers` | `FAnimSyncMarkerWriter` | AuthoredSyncMarkers 的增删改，仅 AnimSequence |
 | `Sections` | `FAnimMontageSectionWriter` | 段落的增删改名与 NextSection 链，仅 AnimMontage |
 | `Slots` | `FAnimMontageSlotWriter` | slot 与 segment 的增删改，仅 AnimMontage |
 
-执行顺序固定为 `Slots` → `Sections` → `Curves` → `SyncMarkers` → `Notifies`，与 spec 里的书写顺序无关。slot 决定 montage 长度，后面几个 writer 的时间字段都按这个长度校验。
+执行顺序固定为 `Slots` → `Sections` → `Curves` → `SyncMarkers` → `Notifies` → `Tracks`，与 spec 里的书写顺序无关。slot 决定 montage 长度，后面几个 writer 的时间字段都按这个长度校验。
 
 `RefreshCacheData` 在 target 跑完后统一做一次，它会按时间重排 notify 与 sync marker 数组并重建面板的轨道列表。排序只在 target 收尾时做一次，不发生在 op 之间，所以同一个 target 内按 `Index` 寻址看到的是本次 spec 之前的顺序。
 
@@ -875,6 +876,26 @@ Modify 写 `NewName` / `TriggerTime` / `Duration` / `Track` / `Parameters`，至
 #### Parameters
 
 按属性路径写到 notify 对象上，格式与 `AnimAssetExport` 打印的 `Parameters` 一致，导出的 notify 可以原样喂回来当 spec。named notify 没有对象，给它 `Parameters` 是错误。
+
+### Tracks
+
+整条替换资产的轨道列表，从上到下按 spec 顺序。notify 的时间、长度与参数不变。
+
+```json
+"Tracks": [
+  { "Name": "Window 1", "Notifies": [0] },
+  { "Name": "Attack", "Notifies": [2, 3] }
+]
+```
+
+| 字段 | 说明 |
+| --- | --- |
+| `Name` | 轨道名，同一资产内不能重复。与旧轨道同名时保留它的颜色 |
+| `Notifies` | `AnimAssetExport` 打印的 `Notifies` 数组下标。每个 notify 必须刚好出现一次。同一 target 里 `Notifies` 有增删时，下标以增删之后为准 |
+
+带 sync marker 的 AnimSequence 是错误，marker 与 notify 共用轨道。
+
+同一时刻开始的 notify 按轨道从上到下触发。顺序因此改变时，日志打印 `ORDER <资产> @ <时间>: [a] 'A' now fires after [b] 'B'`，dry run 也打印。
 
 ### Curves
 

@@ -58,6 +58,7 @@
 | 换掉一个控件，让动画轨道跟到新控件上（同位替换） | `EditBlueprint` 的 `WidgetAnimations` 的 `ReplaceBinding` | Edit |
 | 删掉动画里指向已删控件的残留绑定 | `EditBlueprint` 的 `WidgetAnimations` 的 `DeleteBinding` | Edit |
 | 给 AnimSequence / AnimMontage 加 notify，或改既有 notify 的时间、轨道、参数 | `EditAnimAsset` 的 `Notifies` | Edit |
+| 重排 notify 轨道，改轨道名 | `EditAnimAsset` 的 `Tracks` | Edit |
 | 把 `AnimAssetExport` 导出的 notify 参数改完喂回资产 | `EditAnimAsset` | Edit |
 | 改 AnimSequence 的曲线关键帧或 sync marker | `EditAnimAsset` 的 `Curves` / `SyncMarkers` | Edit |
 | 改 Montage 的段落链，或 slot 里的分段与 play rate | `EditAnimAsset` 的 `Sections` / `Slots` | Edit |
