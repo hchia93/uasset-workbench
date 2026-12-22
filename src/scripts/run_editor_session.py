@@ -16,6 +16,7 @@
 #   python run_editor_session.py list
 #   python run_editor_session.py running [--uproject <path>]
 
+import ctypes
 import getpass
 import json
 import os
@@ -80,9 +81,24 @@ class RegistryLock:
         LOCK_PATH.unlink(missing_ok=True)
 
 
+# A killed process with a stuck driver call stays in the process list until a reboot. Its exit code is already set.
+def has_exited(pid):
+    PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+    STILL_ACTIVE = 259
+    kernel32 = ctypes.WinDLL("kernel32")
+    kernel32.OpenProcess.restype = ctypes.c_void_p
+    handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not handle:
+        return False
+    code = ctypes.c_ulong(STILL_ACTIVE)
+    kernel32.GetExitCodeProcess(ctypes.c_void_p(handle), ctypes.byref(code))
+    kernel32.CloseHandle(ctypes.c_void_p(handle))
+    return code.value != STILL_ACTIVE
+
+
 def is_editor_alive(pid):
     out = subprocess.run(["tasklist", "/FI", "PID eq {}".format(pid), "/FO", "CSV", "/NH"], capture_output=True, text=True).stdout
-    return "UnrealEditor" in out
+    return "UnrealEditor" in out and not has_exited(pid)
 
 
 def load_live_sessions():
@@ -437,7 +453,7 @@ def all_editor_processes():
     for line in out.splitlines():
         pid, _, rest = line.partition("\t")
         name, _, command_line = rest.partition("\t")
-        if pid.strip().isdigit():
+        if pid.strip().isdigit() and not has_exited(int(pid)):
             # No colon after the drive letter, so an unquoted editor path before the project does not match.
             uproject = re.search(r'([A-Za-z]:[^":]*?\.uproject)', command_line)
             is_game = re.search(r"\s-game(\s|$)", command_line, re.IGNORECASE)
