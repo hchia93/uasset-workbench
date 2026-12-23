@@ -31,9 +31,13 @@ REGISTRY_PATH = REGISTRY_DIR / "editor_sessions.json"
 LOCK_PATH = REGISTRY_DIR / "editor_sessions.lock"
 LOCK_TIMEOUT_SEC = 10.0
 
+# Auto add bypasses the ignore list. A map saved to /Temp/ adds the whole Saved folder to revision control.
+# The provider stays on. Asset saves still add new files under Content.
+NO_AUTO_ADD_ARG = "-ini:EditorPerProjectUserSettings:[/Script/UnrealEd.EditorLoadingSavingSettings]:bSCCAutoAddNewFiles=False"
+
 # No window is created at all, so the editor never takes focus from whatever the user is in. -unattended keeps a
 # modal dialog from hanging unseen.
-OFFSCREEN_ARGS = ["-RenderOffScreen", "-unattended", "-nosplash"]
+OFFSCREEN_ARGS = ["-RenderOffScreen", "-unattended", "-nosplash", NO_AUTO_ADD_ARG]
 
 # Sound stays on unless the caller asks. An offscreen editor still plays sound through the speakers.
 NOSOUND_ARGS = ["-nosound"]

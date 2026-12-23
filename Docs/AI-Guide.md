@@ -185,7 +185,7 @@ Audit。`AuditLevelReference` 与 `AuditLevelTopology` 不吃 `AssetList`，位�
 
 | 命令 | 作用 |
 | --- | --- |
-| `launch --owner <name> [--secondary <name>=<权限>]... [--uproject <path>] [--visible] [--nosound] [-- <editor args>]` | 起编辑器，分配最小空闲编号，打印 `EDITOR #N pid=... primary=... secondary=[...] project=... sound=on\|off`。默认带 `-RenderOffScreen -unattended -nosplash`，不建窗口、不抢焦点，`--visible` 才开窗口。离屏编辑器照样从音箱出声，`--nosound` 显式加 `-nosound`，不默认静音，要验证音频时不加。同项目没有别的活编辑器时才清 task queue 的 `.alive` heartbeat |
+| `launch --owner <name> [--secondary <name>=<权限>]... [--uproject <path>] [--visible] [--nosound] [-- <editor args>]` | 起编辑器，分配最小空闲编号，打印 `EDITOR #N pid=... primary=... secondary=[...] project=... sound=on\|off`。默认带 `-RenderOffScreen -unattended -nosplash`，不建窗口、不抢焦点，`--visible` 才开窗口。离屏编辑器同时带 `bSCCAutoAddNewFiles=False`，防止存到 `/Temp/` 的关卡把整个 `Saved/` 加进版本控制。`EditorAssetLibrary` 存的新资产仍会自动 add，`new_level` 建的关卡不会，提交前核对一遍状态。离屏编辑器照样从音箱出声，`--nosound` 显式加 `-nosound`，不默认静音，要验证音频时不加。同项目没有别的活编辑器时才清 task queue 的 `.alive` heartbeat |
 | `close --owner <name> <N>` | 用 `taskkill /F /T /PID` 关掉 #N，删掉它留下的 `.alive`。#N 属于别的 owner 时拒绝，退出码 3 |
 | `release --owner <name> [--uproject <path>]` | 关掉本 owner 在该项目上的全部编辑器，删掉它们留下的 `.alive`。别的 owner 的编辑器或没登记的进程还占着项目时退出码 3，此时 build 会撞上被锁的二进制 |
 | `request --as <name> <N> <权限>` | 申请借用 #N，多项用逗号分隔。全部已有退 0，等批准退 1 并打印要发给 Primary 的消息 |
@@ -295,6 +295,7 @@ Audit。
 | 编辑器刚起、heartbeat 还没上线就调 wrapper | `run_editor_session.py` 找到本项目的活编辑器时，wrapper 打印 `an editor of this project is starting, waiting for its task queue heartbeat` 并等最多 300 秒，heartbeat 一上线就走队列。编辑器先退出则改走独立 commandlet，等满仍无 heartbeat 退 2 |
 | 编辑器刚起，排进队列的任务迟迟不开跑 | heartbeat 随编辑器启动就上线，任务要等 asset registry 首轮扫描结束、再过一帧才被取走执行。照常等结果，不用撤回重排 |
 | 编辑器刚起就调 `execute_python_in_editor.py` | Python remote execution 比任务队列 heartbeat 晚几秒上线，实测 `-NullRHI` 下约 24 秒，此前报 `FAIL: no editor of <dir> answered the ping`。稍等再重试 |
+| Python 里用 `LevelEditorSubsystem.new_level("/Temp/...")` 建临时关卡 | 会存盘，`/Temp/` 就是项目的 `Saved/`，同名关卡第二次建报 `already an asset at the destination`。不落盘的空关卡用 `unreal.EditorLoadingAndSavingUtils.new_blank_map(False)` |
 | 按映像名杀编辑器，`taskkill /IM UnrealEditor.exe` 或 `Stop-Process -Name UnrealEditor` | 会连带杀掉本机其他 agent 的编辑器。只关自己起的，走 `run_editor_session.py` 的 `close` / `release` |
 | 在 `EXTRA_ARGS` 里写 `-assets=` | 入口资产只走位置参数 `AssetList`。wrapper 由它生成 `-assets`，queue 路径由任务 json 的 `Assets` 数组构造，两边在 `AssetList` 为空时都不发这个 flag |
 | 导出的 JSON 可能上万行 | 先 grep 定位再按行号区间读，不要整份读进上下文 |
