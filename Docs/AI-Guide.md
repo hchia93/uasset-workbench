@@ -66,6 +66,7 @@
 | 改 mesh 的 LOD 数与 reduction、Nanite 开关、碰撞、材质槽指派 | `EditMeshAsset` | Edit |
 | 改材质与材质函数的设定、节点图、排版，MI / MFI 的 parent 与参数覆写，MPC 的参数 | `EditMaterialAsset` | Edit |
 | 改 DataTable 既有行的属性值 | `EditDataTable` | Edit |
+| 增、改、改键名、删 StringTable 的词条或 metadata | `EditStringTable` | Edit |
 | 改关卡里某个 actor 的属性，包括它 instanced 子对象上 Python 写不进去的 `EditInstanceOnly` | `EditLevel` | Edit |
 | 给 PCG graph 加删节点、接断连线、改节点属性、改图参数、排版 | `EditPCGGraph` | Edit |
 | 改 Niagara module input 的值、link、dynamic input、曲线 | `EditNiagaraSystem` 的 `Inputs` | Edit |
@@ -302,7 +303,7 @@ Audit。
 | `RedirectBlueprintEvent`、`RedirectBlueprintPin`、`DeleteBlueprintNode` 默认不写盘 | 先读 dry run 输出，确认命中的资产与节点，再加 `-apply` |
 | `DeleteBlueprintNode` 的 node id 靠手写或从图上认 | id 只能从 `BlueprintEdGraphExport` 加 `-graphs` 的导出里原样抄。没命中的 id 会在结尾统一报出来，别当成删干净了 |
 | 以为删了节点，只被它引用的变量也跟着没了 | 删节点只切连线，不重新接线也不动变量。失去引用的 Blueprint 变量另外处理，schema 拒删的 function entry / result 会被跳过并报警 |
-| `Edit*` 不给 `-apply` 时编辑器还开着 | `EditBlueprint`、`EditAnimAsset`、`EditDataTable` 的 dry run 靠进程退出丢弃内存里的改动，走 queue 通道没有这层保护，直接退 2。关掉编辑器跑 commandlet，或者确认无误直接 `-apply` |
+| `Edit*` 不给 `-apply` 时编辑器还开着 | `EditBlueprint`、`EditAnimAsset`、`EditDataTable`、`EditStringTable` 的 dry run 靠进程退出丢弃内存里的改动，走 queue 通道没有这层保护，直接退 2。关掉编辑器跑 commandlet，或者确认无误直接 `-apply` |
 | 两次导出做 diff 时 `K2Node_MathExpression` 一片红 | 它每次加载重建内部图并换 `NodeGuid`，`SubGraphs` 子树的差是既有非确定性不是回归。比对时排除这棵子树 |
 | `WidgetLayoutImport` 是整树替换 | spec 必须描述完整的树，不是增量补丁 |
 | 用 `WidgetLayoutImport` 改控件名 | 整树替换靠同名保 GUID，改名会让 widget animation 的绑定悬空且不报错。控件改名走 `EditBlueprint` 的 `Widgets` 的 `Rename` |
@@ -318,6 +319,7 @@ Audit。
 | `CreateAsset` 建 Texture2D 拿到空结果 | 静默失败，先查 `FactoryProperties` 有没有给 `Width` / `Height`，且必须是 2 的幂 |
 | instanced 子对象写了 `{Class, Properties}`，又在同级另写 `"Prop.Child"` 键 | JSON 键序不保证，同级路径可能先写进旧实例，随后被新建的实例替换掉。子对象的值一律放进它的 `Properties` |
 | 想增删 DataTable 的行 | 走 Python 更合适。`unreal.DataTableFunctionLibrary` 有完整的脚本接口，`export_data_table_to_json_string` / `fill_data_table_from_json_string` 是一对 round-trip。改既有行的属性值不在此列，走 `EditDataTable` |
+| `unreal.StringTableLibrary` 读出 0 个键 | 表还没载入。先 `unreal.load_asset(路径)` 再读，table id 写 `/Game/Dir/ST_X.ST_X` |
 | 导出产物不入版本控制 | `Intermediate/UAssetExport` 是临时目录，需要留证据就自行拷走 |
 | 把 Audit 的退出码 3 当成失败 | 3 不是失败，运行本身成功，只是报告里有要处理的东西。跑不起来才是 1 |
 | `AuditLevelReference` 报出一大堆破损 | 先确认项目的插件全部启用。未挂载 content root 下的依赖会被判成 missing，那是假破损 |

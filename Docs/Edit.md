@@ -12,6 +12,7 @@
 | `EditMeshAsset` | StaticMesh 的 LOD 数与每级 reduction、Nanite、碰撞、材质槽指派，SkeletalMesh 的 Nanite 与材质槽 |
 | `EditMaterialAsset` | Material 与 MaterialFunction 的设定和节点图，MaterialInstanceConstant 与 MaterialFunctionInstance 的 parent 与参数覆写，MaterialParameterCollection 的参数 |
 | `EditDataTable` | DataTable 既有行的属性值 |
+| `EditStringTable` | StringTable 的词条与 metadata，可增、改、改键名、删 |
 | `EditLevel` | 关卡里已摆放 actor 的属性，含 instanced 子对象 |
 | `EditPCGGraph` | 按 spec 改 PCG graph：参数、图级设定、节点、节点属性、连线、排版 |
 | `EditNiagaraSystem` | Niagara system 的系统设置与 user 参数、emitter、renderer、module 栈、static switch、module input |
@@ -1459,6 +1460,53 @@ bash Plugins/UAssetWorkbench/scripts/run_commandlet.sh \
 只改既有行，行名不存在是错误。
 
 落盘前调 `HandleDataTableChanged`，不然编辑器里要重新加载才看得到新值。
+
+## EditStringTable
+
+用途: 按 spec 增、改、改键名、删 StringTable 的词条，连同词条的 metadata。Python 的 `unreal.StringTableLibrary` 只能读。
+
+### 调用
+
+```bash
+bash Plugins/UAssetWorkbench/scripts/run_commandlet.sh \
+    "<UE_PATH>" "<PROJECT_DIR>/MyProject.uproject" \
+    EditStringTable "" 10 600 "-spec=C:/path/spec.json -apply"
+```
+
+无 `-apply` 是 dry run，规则与 `EditBlueprint` 一致：改动靠进程退出丢弃，编辑器开着走 queue 通道时直接退 2。AssetList 传空字符串，target 写在 spec 里。
+
+### Spec
+
+```json
+{
+  "Targets": [
+    {
+      "AssetPath": "/Game/Text/ST_Menu",
+      "Entries": [
+        { "Op": "Add", "Key": "Menu.Start", "SourceString": "Start", "MetaData": { "Comment": "Main menu" } },
+        { "Op": "Modify", "Key": "Menu.Help", "Replace": { "press A": "press B" } },
+        { "Op": "Rename", "Key": "Menu.Quit", "NewKey": "Menu.Exit" },
+        { "Op": "Remove", "Key": "Menu.Old" }
+      ]
+    }
+  ]
+}
+```
+
+| 字段 | 必填 | 说明 |
+| --- | --- | --- |
+| `AssetPath` | 是 | StringTable 资产路径，子类也可以 |
+| `Entries` | 是 | 词条操作数组，按顺序执行 |
+| `Op` | 是 | `Add`、`Modify`、`Rename`、`Remove` |
+| `Key` | 是 | 词条的键。`Add` 要求键不存在，其余要求键存在 |
+| `SourceString` | `Add` 必填 | 整句原文 |
+| `Replace` | 否 | 只用于 `Modify`，旧片段到新片段，区分大小写，出现几处换几处。找不到旧片段是错误。不能与 `SourceString` 同时写 |
+| `NewKey` | `Rename` 必填 | 新键，表里不能已有 |
+| `MetaData` | 否 | metadata 的 id 到值，`null` 删掉那一项。没写到的保留 |
+
+`Rename` 会把原文与 metadata 一起带到新键。其他资产里按旧键引用这个词条的 `FText` 不会跟着改，改名前先在资产里搜旧键。
+
+任一 target 失败整轮不落盘。
 
 ## EditLevel
 

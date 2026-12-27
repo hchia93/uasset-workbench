@@ -4,6 +4,11 @@
 
 ## 2.x · UAssetWorkbench
 
+### 2.7.18
+
+- 新增 `EditStringTable`：增、改、改键名、删 StringTable 的词条与 metadata。改原文可以只写要替换的片段，改键名时原文与 metadata 一起带走
+- 离屏编辑器用脚本把关卡存到 `/Temp/` 时，不再把整个 `Saved` 目录加进版本控制
+
 ### 2.7.17
 
 - `EditMaterialAsset` 的 `Nodes` 里有不带 `PositionX` / `PositionY` 的 `Add`，且 spec 没写 `Layout` 时，自动按默认参数跑一次 `Arrange`。之前新节点全落在原点，叠在输出节点上
