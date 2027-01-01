@@ -60,6 +60,20 @@ def default_uproject():
     return found[0] if found else None
 
 
+# Git Bash rewrites an argument such as /Game/Maps/X into <Git root>/Game/Maps/X before python starts.
+# EXEPATH is the bin folder of that Git. An argument under its root that is no real path gets its own value back.
+def restore_rewritten_argument(argument):
+    exe_path = os.environ.get("EXEPATH", "")
+    if not exe_path:
+        return argument
+    root = str(Path(exe_path).parent).replace("\\", "/").rstrip("/") + "/"
+    key, separator, value = argument.partition("=") if argument.startswith("-") else ("", "", argument)
+    normalized = value.replace("\\", "/")
+    if normalized.lower().startswith(root.lower()) and not os.path.exists(value):
+        return key + separator + normalized[len(root) - 1:]
+    return argument
+
+
 def normalize_dir(path):
     return os.path.normcase(os.path.normpath(str(path)))
 
@@ -540,6 +554,7 @@ def main(argv):
     if "--" in rest:
         split = rest.index("--")
         rest, extra_args = rest[:split], rest[split + 1:]
+        extra_args = [restore_rewritten_argument(argument) for argument in extra_args]
 
     def take(flag):
         if flag in rest:
